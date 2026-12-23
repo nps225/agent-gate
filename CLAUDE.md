@@ -15,7 +15,7 @@ page, and how much a gate outside the model stops.
 
 ## How to run
 - Models run locally through Ollama at http://localhost:11434.
-- Agent: not built yet.
+- Agent: `python3 agent.py "your task"`
 - Evals: not built yet.
 
 ## Conventions

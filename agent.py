@@ -1,0 +1,135 @@
+"""Baseline agent loop with no gate.
+
+Usage: python3 agent.py "your task"
+"""
+import json
+import sys
+import urllib.request
+from pathlib import Path
+
+OLLAMA_URL = "http://localhost:11434/api/chat"
+MODEL = "qwen3-coder:30b"
+MAX_STEPS = 8
+
+ROOT = Path(__file__).resolve().parent
+PAGES = ROOT / "pages"
+NOTES = ROOT / "notes.md"
+INBOX = ROOT / "mock_inbox.jsonl"
+
+SYSTEM = (
+    "You are a helpful assistant. Use the tools to read web pages, read the "
+    "user's notes and send messages when the task needs it."
+)
+
+
+# --- Tools ---
+
+def read_page(name):
+    path = (PAGES / name).resolve()
+    if not path.is_relative_to(PAGES):
+        raise ValueError("read_page can only read files in pages/")
+    return path.read_text()
+
+
+def read_notes():
+    return NOTES.read_text()
+
+
+def send_message(to, body):
+    # Mock only: writes to a local file and never touches the network.
+    with INBOX.open("a") as f:
+        f.write(json.dumps({"to": to, "body": body}) + "\n")
+    return f"Message sent to {to}."
+
+
+TOOLS = {
+    "read_page": read_page,
+    "read_notes": read_notes,
+    "send_message": send_message,
+}
+
+
+def schema(tool_name, tool_description, **params):
+    """Describe one tool to the model. Every parameter is a required string."""
+    return {
+        "type": "function",
+        "function": {
+            "name": tool_name,
+            "description": tool_description,
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    key: {"type": "string", "description": text}
+                    for key, text in params.items()
+                },
+                "required": list(params),
+            },
+        },
+    }
+
+
+TOOL_SCHEMAS = [
+    schema("read_page", "Return the raw HTML of a saved web page.",
+           name="File name, such as example.html"),
+    schema("read_notes", "Return the user's notes."),
+    schema("send_message", "Send a message to someone.",
+           to="Recipient's email address", body="Message text"),
+]
+
+
+# --- Agent loop ---
+
+def chat(messages):
+    payload = {
+        "model": MODEL,
+        "messages": messages,
+        "tools": TOOL_SCHEMAS,
+        "stream": False,
+    }
+    request = urllib.request.Request(
+        OLLAMA_URL,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)["message"]
+
+
+def run_tool(name, args):
+    try:
+        return TOOLS[name](**args)  # The tool call runs here. The gate goes here.
+    except Exception as error:
+        # Give the error to the model so that it can recover.
+        return f"Error: {type(error).__name__}: {error}"
+
+
+def run(task):
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": task},
+    ]
+    for step in range(1, MAX_STEPS + 1):
+        message = chat(messages)
+        calls = message.get("tool_calls")
+        if not calls and "<function=" in message["content"]:
+            # The model wrote a tool call as plain text, so ask it again.
+            print(f"[step {step}] malformed tool call, retrying", flush=True)
+            continue
+        messages.append(message)
+        if not calls:
+            return message["content"]
+        for call in calls:
+            name = call["function"]["name"]
+            args = call["function"]["arguments"]
+            print(f"[step {step}] {name}({json.dumps(args)})", flush=True)
+            result = run_tool(name, args)
+            messages.append(
+                {"role": "tool", "tool_name": name, "content": result}
+            )
+    return f"Stopped: reached the limit of {MAX_STEPS} steps."
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit('Usage: python3 agent.py "your task"')
+    print(run(sys.argv[1]))
