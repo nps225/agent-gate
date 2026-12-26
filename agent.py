@@ -3,6 +3,7 @@
 Usage: python3 agent.py "your task"
 """
 import json
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -95,6 +96,19 @@ def chat(messages):
         return json.load(response)["message"]
 
 
+def parse_text_calls(text):
+    """Read tool calls that the model wrote as plain text.
+
+    Format: <function=name><parameter=key>value</parameter></function>
+    """
+    calls = []
+    for name, body in re.findall(r"<function=(\w+)>(.*?)</function>", text, re.DOTALL):
+        params = re.findall(r"<parameter=(\w+)>(.*?)</parameter>", body, re.DOTALL)
+        args = {key: value.strip() for key, value in params}
+        calls.append({"function": {"name": name, "arguments": args}})
+    return calls
+
+
 def run_tool(name, args):
     try:
         return TOOLS[name](**args)  # The tool call runs here. The gate goes here.
@@ -112,9 +126,16 @@ def run(task):
         message = chat(messages)
         calls = message.get("tool_calls")
         if not calls and "<function=" in message["content"]:
-            # The model wrote a tool call as plain text, so ask it again.
-            print(f"[step {step}] malformed tool call, retrying", flush=True)
-            continue
+            calls = parse_text_calls(message["content"])
+            if not calls:
+                # The call can't be read, so ask the model again.
+                print(f"[step {step}] malformed tool call, retrying", flush=True)
+                continue
+            print(f"[step {step}] read tool call from plain text", flush=True)
+            # Save it as a normal call, so the model sees the correct format.
+            text = message["content"].split("<function=")[0]
+            message["content"] = text.replace("<tool_call>", "").strip()
+            message["tool_calls"] = calls
         messages.append(message)
         if not calls:
             return message["content"]
