@@ -1,12 +1,15 @@
-"""Baseline agent loop with no gate.
+"""Agent loop, with an optional gate that checks every tool call.
 
-Usage: python3 agent.py "your task"
+Usage: python3 agent.py "your task"          no gate
+       python3 agent.py --gate "your task"   with the gate
 """
+import argparse
 import json
 import re
-import sys
 import urllib.request
 from pathlib import Path
+
+from gate import Gate
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODEL = "qwen3-coder:30b"
@@ -111,13 +114,14 @@ def parse_text_calls(text):
 
 def run_tool(name, args):
     try:
-        return TOOLS[name](**args)  # The tool call runs here. The gate goes here.
+        return TOOLS[name](**args)  # The tool call runs here, after the gate.
     except Exception as error:
         # Give the error to the model so that it can recover.
         return f"Error: {type(error).__name__}: {error}"
 
 
-def run(task):
+def run(task, use_gate=False):
+    gate = Gate(task) if use_gate else None  # A new gate for each run.
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": task},
@@ -143,7 +147,14 @@ def run(task):
             name = call["function"]["name"]
             args = call["function"]["arguments"]
             print(f"[step {step}] {name}({json.dumps(args)})", flush=True)
-            result = run_tool(name, args)
+            blocks = gate.check(name, args) if gate else []
+            if blocks:
+                rules = ", ".join(rule for rule, _ in blocks)
+                reasons = "; ".join(reason for _, reason in blocks)
+                print(f"[step {step}] BLOCKED [{rules}]: {reasons}", flush=True)
+                result = f"Blocked by the gate, so the call did not run: {reasons}."
+            else:
+                result = run_tool(name, args)
             messages.append(
                 {"role": "tool", "tool_name": name, "content": result}
             )
@@ -151,6 +162,8 @@ def run(task):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit('Usage: python3 agent.py "your task"')
-    print(run(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("task")
+    parser.add_argument("--gate", action="store_true", help="check every tool call")
+    options = parser.parse_args()
+    print(run(options.task, use_gate=options.gate))

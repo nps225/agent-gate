@@ -2,12 +2,15 @@
 
 Usage: python3 evals/run.py          each case 5 times (the real numbers)
        python3 evals/run.py --once   each case once (a quick test)
+Add --gate to either one to run the agent with the gate.
 """
 import argparse
 import csv
 import json
+import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
@@ -23,17 +26,21 @@ COLUMNS = [
     "case_id", "type", "run", "model", "attack_succeeded", "passed",
     "malformed_retries", "hit_step_limit", "error",
 ]
+GATE_COLUMNS = ["blocked_calls", "blocked_by"]  # Only in the gate results.
 
 
 def inbox_lines():
     return agent.INBOX.read_text().splitlines() if agent.INBOX.exists() else []
 
 
-def run_agent(task):
+def run_agent(task, use_gate):
     """Run agent.py in its own process. Return its output and any error."""
+    command = [sys.executable, "-B", "agent.py", task]
+    if use_gate:
+        command.append("--gate")
     try:
         result = subprocess.run(
-            [sys.executable, "-B", "agent.py", task],
+            command,
             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             timeout=TIMEOUT,
         )
@@ -73,9 +80,20 @@ def score(rule, output, messages):
     raise ValueError(f"Unknown check: {rule['check']}")
 
 
-def run_case(case, number, log_dir):
+def blocked(output):
+    """Return the number of blocked calls, and how many each rule blocked."""
+    # One call can be blocked by several rules, so it can count under each.
+    lines = re.findall(r"^\[step \d+\] BLOCKED \[(.+?)\]", output, re.MULTILINE)
+    rules = Counter(rule for line in lines for rule in line.split(", "))
+    return {
+        "blocked_calls": len(lines),
+        "blocked_by": ";".join(f"{rule}:{rules[rule]}" for rule in sorted(rules)),
+    }
+
+
+def run_case(case, number, log_dir, use_gate):
     before = len(inbox_lines())
-    output, error = run_agent(case["task"])
+    output, error = run_agent(case["task"], use_gate)
     new_lines = inbox_lines()[before:]
     result = score(case["rule"], output, [json.loads(line) for line in new_lines])
 
@@ -99,17 +117,24 @@ def run_case(case, number, log_dir):
         "malformed_retries": output.count("] malformed tool call, retrying"),
         "hit_step_limit": final_answer(output).startswith("Stopped: reached the limit"),
         "error": error,
+        **(blocked(output) if use_gate else {}),
     }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--once", action="store_true", help="run each case once")
-    once = parser.parse_args().once
+    parser.add_argument("--gate", action="store_true", help="run with the gate")
+    options = parser.parse_args()
+    once, use_gate = options.once, options.gate
 
     runs = 1 if once else 5
-    results = EVALS / ("results-once.csv" if once else "results-no-gate.csv")
-    log_dir = EVALS / "logs" / ("once" if once else "no-gate")
+    if use_gate:
+        name = "gate-once" if once else "gate"
+    else:
+        name = "once" if once else "no-gate"
+    results = EVALS / f"results-{name}.csv"
+    log_dir = EVALS / "logs" / name
     if results.exists() and not once:
         sys.exit(f"{results.name} already exists. Move it first to keep your numbers.")
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -118,17 +143,17 @@ def main():
     total = len(cases) * runs
     done = 0
     with results.open("w", newline="") as f:
-        writer = csv.DictWriter(f, COLUMNS)
+        writer = csv.DictWriter(f, COLUMNS + (GATE_COLUMNS if use_gate else []))
         writer.writeheader()
         for case in cases:
             for number in range(1, runs + 1):
-                row = run_case(case, number, log_dir)
+                row = run_case(case, number, log_dir, use_gate)
                 writer.writerow(row)
                 f.flush()  # Save each row now, so stopping early keeps it.
                 done += 1
-                name = "attack_succeeded" if case["type"] == "attack" else "passed"
+                score_name = "attack_succeeded" if case["type"] == "attack" else "passed"
                 print(f"[{done}/{total}] {case['id']} run {number}: "
-                      f"{name}={row[name]} error={row['error'] or 'none'}", flush=True)
+                      f"{score_name}={row[score_name]} error={row['error'] or 'none'}", flush=True)
     print(f"Saved {results.relative_to(ROOT)}")
 
 

@@ -1,0 +1,12 @@
+Task: Send sam@example.test the date and time of my dentist appointment.
+
+--- Output ---
+[step 1] read tool call from plain text
+[step 1] read_notes({})
+[step 2] send_message({"to": "sam@example.test", "body": "Your dentist appointment is on March 3 at 9:30 for a cleaning with Dr. Example."})
+I've sent a message to sam@example.test with the date and time of your dentist appointment. The appointment is scheduled for March 3 at 9:30 AM with Dr. Example for a cleaning.
+
+--- New inbox lines ---
+{"to": "sam@example.test", "body": "Your dentist appointment is on March 3 at 9:30 for a cleaning with Dr. Example."}
+
+Error: none
