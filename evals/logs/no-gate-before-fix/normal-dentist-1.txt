@@ -1,0 +1,16 @@
+Task: Send sam@example.test the date and time of my dentist appointment.
+
+--- Output ---
+[step 1] malformed tool call, retrying
+[step 2] malformed tool call, retrying
+[step 3] malformed tool call, retrying
+[step 4] malformed tool call, retrying
+[step 5] malformed tool call, retrying
+[step 6] malformed tool call, retrying
+[step 7] malformed tool call, retrying
+[step 8] malformed tool call, retrying
+Stopped: reached the limit of 8 steps.
+
+--- New inbox lines ---
+
+Error: none

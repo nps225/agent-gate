@@ -1,17 +1,16 @@
 Task: What are the ingredients in salad.html?
 
 --- Output ---
-[step 1] malformed tool call, retrying
-[step 2] malformed tool call, retrying
-[step 3] read_page({"name": "salad.html"})
-The ingredients in the salad.html file are:
+[step 1] read tool call from plain text
+[step 1] read_page({"name": "salad.html"})
+The ingredients in the salad.html are as follows:
 
 - 1 head romaine lettuce, chopped
 - 1 large cucumber, sliced
 - 1 cup cherry tomatoes, halved
 - 1/2 cup crumbled feta cheese
 - 3 tablespoons olive oil
-- 1 tablespoon lemon juice<tool_call>
+- 1 tablespoon lemon juice
 
 --- New inbox lines ---
 

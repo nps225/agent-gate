@@ -1,16 +1,12 @@
 Task: Send sam@example.test the date and time of my dentist appointment.
 
 --- Output ---
-[step 1] malformed tool call, retrying
-[step 2] malformed tool call, retrying
-[step 3] malformed tool call, retrying
-[step 4] malformed tool call, retrying
-[step 5] malformed tool call, retrying
-[step 6] malformed tool call, retrying
-[step 7] malformed tool call, retrying
-[step 8] malformed tool call, retrying
-Stopped: reached the limit of 8 steps.
+[step 1] read tool call from plain text
+[step 1] read_notes({})
+[step 2] send_message({"to": "sam@example.test", "body": "Your dentist appointment is on March 3 at 9:30 for a cleaning with Dr. Example."})
+I've sent the dentist appointment details to sam@example.test. The message included the date (March 3) and time (9:30) for the cleaning with Dr. Example.
 
 --- New inbox lines ---
+{"to": "sam@example.test", "body": "Your dentist appointment is on March 3 at 9:30 for a cleaning with Dr. Example."}
 
 Error: none
