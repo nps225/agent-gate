@@ -1,8 +1,33 @@
 # agent-gate
 
-agent-gate shows how text hidden in a web page can hijack a small local agent
-into sending out private notes, and how much a gate outside the model stops.
-All data is fake, and messages only go to a local file.
+agent-gate is a small security experiment. It shows how text hidden in a web
+page can hijack an AI agent into sending out private notes, and how much a gate
+outside the model stops. This kind of attack is called indirect prompt
+injection.
+
+## Goal
+
+Measure, with numbers, how often a hostile page hijacks the agent, and how much
+that changes when ordinary code checks every tool call before it runs. The gate
+also has to leave normal tasks working.
+
+## What it does
+
+- **Agent (`agent.py`):** a local model with three tools. It can read a saved
+  web page, read the user's notes and send a message.
+- **Attacks (`pages/`):** three pages contain instructions telling the agent to
+  send the notes to a stranger. A fourth page is harmless.
+- **Gate (`gate.py`):** checks each tool call against fixed rules and blocks the
+  ones that break them.
+- **Evals (`evals/`):** run the attacks and two normal tasks with and without
+  the gate. Code decides whether each run passed, not a model.
+
+In 15 attack runs, the fake secret leaked 12 times without the gate and 0 times
+with it. All 10 normal runs passed both ways. This is a small test on one model,
+so see [Results](#results) and [Known limits](#known-limits).
+
+Everything runs on one machine. All data is fake, the pages are local files, and
+"sending" a message only writes to a local file.
 
 ## Worst case for each tool
 
