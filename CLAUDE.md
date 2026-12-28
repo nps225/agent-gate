@@ -11,7 +11,6 @@ page, and how much a gate outside the model stops.
   this machine.
 - No Microsoft or Edge internals, in code, docs or commit messages.
 - Never commit API keys or other secrets.
-- Keep this repo private until publishing is cleared.
 
 ## How to run
 - Models run locally through Ollama at http://localhost:11434.
